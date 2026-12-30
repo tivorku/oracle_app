@@ -199,11 +199,17 @@ fun OracleTableScreen(
                     ) {
                         val sectionTitle = when {
                             state.selectedCategory != null -> {
-                                if (lang == AppLanguage.RU) state.selectedCategory.titleRu
-                                else state.selectedCategory.titleEn
+                                val catName = if (lang == AppLanguage.RU) {
+                                    state.selectedCategory.titleRu
+                                } else {
+                                    state.selectedCategory.titleEn
+                                }
+                                "$catName · ${state.visibleCharms.size}"
                             }
-                            lang == AppLanguage.RU -> "Выберите предметы на столе"
-                            else -> "Tap curiosities on the table"
+                            lang == AppLanguage.RU ->
+                                "Стол · ${state.visibleCharms.size} из ${com.example.domain.OracleCatalog.allCharms.size}"
+                            else ->
+                                "Table · ${state.visibleCharms.size} of ${com.example.domain.OracleCatalog.allCharms.size}"
                         }
                         Text(
                             text = sectionTitle,
@@ -232,7 +238,7 @@ fun OracleTableScreen(
                         language = lang,
                         selectionOrder = if (isSelected) selectionIndex + 1 else null,
                         enabled = !isDisabled,
-                        revealDelayMs = index * 24,
+                        revealDelayMs = (index % 12) * 18,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onToggleCharm(charm)

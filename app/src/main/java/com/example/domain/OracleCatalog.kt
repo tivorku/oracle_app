@@ -514,7 +514,7 @@ object OracleCatalog {
             outcomeRu = "Всё складывается красивее, чем можно было придумать.",
             outcomeEn = "Things are falling into place more gracefully than planned."
         )
-    )
+    ) + extraAstralArtifactCharms + extraNatureSignDestinyCharms
 
     private val charmMap: Map<String, OracleCharm> = allCharms.associateBy { it.id }
 
