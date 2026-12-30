@@ -22,7 +22,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Собрать Debug APK
-        run: ./gradlew release
+        run: ./gradlew assembleRelease
 
       - name: Сохранить APK
         uses: actions/upload-artifact@v4
