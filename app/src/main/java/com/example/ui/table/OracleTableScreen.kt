@@ -554,7 +554,7 @@ private fun ProphecyAssemblyCard(
                     )
                 } else {
                     Text(
-                        text = "«$preview»",
+                        text = "$preview",
                         fontFamily = PlayfairDisplayFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 16.sp,

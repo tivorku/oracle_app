@@ -188,7 +188,7 @@ object FortuneCardRenderer {
         drawDiamondDivider(canvas, CARD_WIDTH / 2f, 390f, 180f, accentArgb)
 
         // 5. Center Prophecy Text (StaticLayout for flawless multiline centering)
-        val prophecyText = "«${card.localizedProphecy(language)}»"
+        val prophecyText = "${card.localizedProphecy(language)}"
         val bodyFontSize = when {
             prophecyText.length > 220 -> 42f
             prophecyText.length > 150 -> 48f

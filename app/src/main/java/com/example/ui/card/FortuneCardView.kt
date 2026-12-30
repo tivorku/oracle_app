@@ -264,7 +264,7 @@ fun FortuneCardView(
                         else -> 29.sp
                     }
                     Text(
-                        text = "«$text»",
+                        text = "$text",
                         fontFamily = PlayfairDisplayFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = fontSize,

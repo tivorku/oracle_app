@@ -322,7 +322,7 @@ fun FortuneCardStudioScreen(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val text = buildString {
-                            append("«${card.localizedProphecy(language)}»")
+                            append("${card.localizedProphecy(language)}")
                             if (card.dedication.isNotBlank()) {
                                 append("\n— ${card.dedication}")
                             }
