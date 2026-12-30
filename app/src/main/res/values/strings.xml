@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Оракул</string>
+    <string name="share_chooser_title">Поделиться открыткой</string>
+    <string name="cd_app_emblem">Эмблема Оракула</string>
+    <string name="cd_oracle_table_banner">Мистический бархатный стол</string>
+    <string name="cd_card_background">Фон открытки предсказания</string>
+</resources>

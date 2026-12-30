@@ -1,0 +1,6 @@
+{
+  "name": "Оракул",
+  "description": "Собирайте предсказания из мистических предметов и превращайте их в красивые открытки, которыми можно поделиться.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
