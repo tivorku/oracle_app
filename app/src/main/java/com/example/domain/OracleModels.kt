@@ -133,7 +133,8 @@ data class OracleCharm(
     val giftRu: String,
     val giftEn: String,
     val outcomeRu: String,
-    val outcomeEn: String
+    val outcomeEn: String,
+    val rarity: CharmRarity = OracleRarityMap.rarityFor(id)
 ) {
     fun localizedName(language: AppLanguage): String =
         if (language == AppLanguage.RU) nameRu else nameEn
@@ -151,6 +152,9 @@ data class FortuneCardModel(
     val showCharms: Boolean = true,
     val showDate: Boolean = true,
     val isFavorite: Boolean = false,
+    val feedback: Int = 0, // 0 = unrated, 1 = came true, -1 = missed
+    val comboId: String? = null,
+    val maxRarity: CharmRarity = CharmRarity.COMMON,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun localizedTitle(language: AppLanguage): String =
@@ -158,4 +162,37 @@ data class FortuneCardModel(
 
     fun localizedProphecy(language: AppLanguage): String =
         if (language == AppLanguage.RU) prophecyRu else prophecyEn
+
+    val combo: OracleCombo?
+        get() = OracleCombos.comboById(comboId)
 }
+
+data class PlayerProgress(
+    val unlockedCharmIds: Set<String> = OracleRarityMap.starterCommonIds,
+    val discoveredComboIds: Set<String> = emptySet(),
+    val lastVisitDate: String = "",
+    val streakDays: Int = 1,
+    val lastGiftDate: String = "",
+    val rollsUsedToday: Int = 0,
+    val lastRollDate: String = "",
+    val ritualEnabled: Boolean = true
+) {
+    val rank: OracleRank
+        get() = OracleRank.forCount(unlockedCharmIds.size)
+
+    fun remainingRolls(today: String, dailyLimit: Int = 3): Int {
+        val used = if (lastRollDate == today) rollsUsedToday else 0
+        return (dailyLimit - used).coerceAtLeast(0)
+    }
+
+    fun isGiftAvailable(today: String): Boolean =
+        lastGiftDate != today && unlockedCharmIds.size < OracleCatalog.allCharms.size
+}
+
+data class ArchiveStats(
+    val totalCards: Int = 0,
+    val ratedCount: Int = 0,
+    val cameTrueCount: Int = 0,
+    val matchPercent: Int? = null,
+    val luckyCharm: OracleCharm? = null
+)

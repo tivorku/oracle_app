@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,11 +48,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.AppLanguage
+import com.example.domain.CharmRarity
 import com.example.domain.FortuneCardModel
 import com.example.domain.OracleCatalog
 import com.example.ui.components.EightPointStarGlyph
 import com.example.ui.components.OracleAsyncDrawable
 import com.example.ui.components.OrnamentalDivider
+import com.example.ui.theme.BurnishedGold
 import com.example.ui.theme.ManropeFamily
 import com.example.ui.theme.PlayfairDisplayFamily
 import java.text.SimpleDateFormat
@@ -62,12 +67,15 @@ fun FortuneCardView(
     card: FortuneCardModel,
     language: AppLanguage,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    rankLabel: String? = null
 ) {
     val theme = card.cardTheme
     val cornerRadius = if (compact) 18.dp else 26.dp
     val shape = RoundedCornerShape(cornerRadius)
     val charms = remember(card.charmIds) { OracleCatalog.charmsByIds(card.charmIds) }
+    val hasRareHighlight = card.maxRarity == CharmRarity.EPIC || card.maxRarity == CharmRarity.LEGENDARY
+    val highlightColor = if (card.maxRarity == CharmRarity.LEGENDARY) BurnishedGold else card.maxRarity.accent
 
     val formattedDate = remember(card.createdAt, language) {
         val locale = if (language == AppLanguage.RU) Locale("ru") else Locale.ENGLISH
@@ -76,17 +84,29 @@ fun FortuneCardView(
 
     val prophecy = card.localizedProphecy(language)
     val omenTitle = card.localizedTitle(language).uppercase(Locale.getDefault())
+    val matchedCombo = card.combo
 
     Box(
         modifier = modifier
             .aspectRatio(3f / 4f)
             .shadow(
-                elevation = if (compact) 6.dp else 18.dp,
+                elevation = if (compact) 6.dp else if (hasRareHighlight) 24.dp else 18.dp,
                 shape = shape,
-                ambientColor = theme.accentColor.copy(alpha = 0.25f),
-                spotColor = theme.accentColor.copy(alpha = 0.35f)
+                ambientColor = (if (hasRareHighlight) highlightColor else theme.accentColor).copy(alpha = 0.35f),
+                spotColor = (if (hasRareHighlight) highlightColor else theme.accentColor).copy(alpha = 0.45f)
             )
             .clip(shape)
+            .then(
+                if (hasRareHighlight) {
+                    Modifier.border(
+                        width = if (compact) 1.5.dp else 2.2.dp,
+                        color = highlightColor.copy(alpha = 0.85f),
+                        shape = shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .background(theme.backgroundColor)
     ) {
         // Background Artwork or Procedural Lunar Amethyst Star Chart
@@ -97,7 +117,6 @@ fun FortuneCardView(
                 contentDescription = stringResource(R.string.cd_card_background),
                 modifier = Modifier.fillMaxSize()
             )
-            // Soft radial readability scrim over center
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -111,7 +130,6 @@ fun FortuneCardView(
                     )
             )
         } else {
-            // Lunar Amethyst procedural velvet background
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -160,6 +178,7 @@ fun FortuneCardView(
         }
 
         // Double hairline frame
+        val frameAccent = if (hasRareHighlight) highlightColor else theme.accentColor
         val outerPad = if (compact) 8.dp else 14.dp
         val innerPad = if (compact) 11.dp else 19.dp
         Box(
@@ -168,7 +187,7 @@ fun FortuneCardView(
                 .padding(outerPad)
                 .border(
                     width = if (compact) 0.9.dp else 1.2.dp,
-                    color = theme.accentColor.copy(alpha = theme.frameAlpha),
+                    color = frameAccent.copy(alpha = if (hasRareHighlight) 0.85f else theme.frameAlpha),
                     shape = RoundedCornerShape(cornerRadius - 6.dp)
                 )
         )
@@ -179,7 +198,7 @@ fun FortuneCardView(
                     .padding(innerPad)
                     .border(
                         width = 0.6.dp,
-                        color = theme.accentColor.copy(alpha = theme.frameAlpha * 0.55f),
+                        color = frameAccent.copy(alpha = theme.frameAlpha * 0.55f),
                         shape = RoundedCornerShape(cornerRadius - 10.dp)
                     )
             )
@@ -190,8 +209,8 @@ fun FortuneCardView(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    horizontal = if (compact) 14.dp else 30.dp,
-                    vertical = if (compact) 14.dp else 28.dp
+                    horizontal = if (compact) 14.dp else 28.dp,
+                    vertical = if (compact) 13.dp else 26.dp
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -201,35 +220,87 @@ fun FortuneCardView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                EightPointStarGlyph(
-                    color = theme.accentColor,
-                    modifier = Modifier.size(if (compact) 14.dp else 22.dp)
-                )
-                Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EightPointStarGlyph(
+                        color = frameAccent,
+                        modifier = Modifier.size(if (compact) 13.dp else 20.dp)
+                    )
+                    if (!compact && hasRareHighlight) {
+                        Surface(
+                            color = highlightColor.copy(alpha = if (theme.isDark) 0.22f else 0.16f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(0.7.dp, highlightColor.copy(alpha = 0.7f))
+                        ) {
+                            Text(
+                                text = card.maxRarity.localizedTitle(language).uppercase(Locale.getDefault()),
+                                fontFamily = ManropeFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 8.5.sp,
+                                letterSpacing = 1.sp,
+                                color = if (theme.isDark) highlightColor else theme.textColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(if (compact) 4.dp else 7.dp))
                 Text(
                     text = if (language == AppLanguage.RU) "ОРАКУЛ" else "ORACLE",
                     fontFamily = ManropeFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = if (compact) 8.sp else 10.sp,
                     letterSpacing = if (compact) 2.sp else 3.sp,
-                    color = theme.accentColor
+                    color = frameAccent
                 )
                 if (!compact) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = omenTitle,
                         fontFamily = ManropeFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.6.sp,
+                        fontSize = 10.5.sp,
+                        letterSpacing = 1.5.sp,
                         color = theme.mutedTextColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    if (matchedCombo != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = theme.accentColor.copy(alpha = if (theme.isDark) 0.18f else 0.13f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(0.7.dp, theme.accentColor.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = frameAccent,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = matchedCombo.localizedTitle(language),
+                                    fontFamily = ManropeFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 9.5.sp,
+                                    color = theme.textColor.copy(alpha = 0.92f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     OrnamentalDivider(
-                        color = theme.accentColor,
+                        color = frameAccent,
                         modifier = Modifier
                             .width(120.dp)
                             .height(10.dp)
@@ -251,20 +322,20 @@ fun FortuneCardView(
                     label = "card_prophecy"
                 ) { text ->
                     val fontSize = when {
-                        compact -> 11.5.sp
-                        text.length > 220 -> 16.sp
-                        text.length > 150 -> 18.sp
-                        text.length > 100 -> 20.sp
-                        else -> 22.sp
+                        compact -> 11.sp
+                        text.length > 220 -> 15.5.sp
+                        text.length > 150 -> 17.5.sp
+                        text.length > 100 -> 19.sp
+                        else -> 21.sp
                     }
                     val lineHeight = when {
-                        compact -> 15.5.sp
-                        text.length > 220 -> 23.sp
-                        text.length > 150 -> 26.sp
-                        else -> 29.sp
+                        compact -> 15.sp
+                        text.length > 220 -> 22.sp
+                        text.length > 150 -> 25.sp
+                        else -> 28.sp
                     }
                     Text(
-                        text = "$text",
+                        text = text,
                         fontFamily = PlayfairDisplayFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = fontSize,
@@ -277,17 +348,16 @@ fun FortuneCardView(
                 }
 
                 if (!compact && card.dedication.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = if (language == AppLanguage.RU) {
                             "Для: ${card.dedication}"
                         } else {
                             "For: ${card.dedication}"
                         },
-                        fontFamily = PlayfairDisplayFamily,
-                        fontStyle = FontStyle.Italic,
-                        fontSize = 14.sp,
-                        color = theme.accentColor,
+                        fontFamily = ManropeFamily,
+                        fontSize = 13.sp,
+                        color = frameAccent,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -295,19 +365,19 @@ fun FortuneCardView(
                 }
             }
 
-            // Footer: Charms & Date
+            // Footer: Charms, Rank & Date
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (!compact) {
                     OrnamentalDivider(
-                        color = theme.accentColor,
+                        color = frameAccent,
                         modifier = Modifier
                             .width(96.dp)
                             .height(10.dp)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 if (card.showCharms && charms.isNotEmpty()) {
@@ -320,7 +390,7 @@ fun FortuneCardView(
                                 Icon(
                                     imageVector = charm.icon,
                                     contentDescription = charm.localizedName(language),
-                                    tint = theme.accentColor.copy(alpha = 0.85f),
+                                    tint = frameAccent.copy(alpha = 0.85f),
                                     modifier = Modifier.size(12.dp)
                                 )
                             }
@@ -335,7 +405,7 @@ fun FortuneCardView(
                         }
                     } else {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -343,26 +413,26 @@ fun FortuneCardView(
                                 Surface(
                                     color = theme.accentColor.copy(alpha = if (theme.isDark) 0.14f else 0.12f),
                                     shape = RoundedCornerShape(50),
-                                    border = androidx.compose.foundation.BorderStroke(
+                                    border = BorderStroke(
                                         0.6.dp,
-                                        theme.accentColor.copy(alpha = 0.35f)
+                                        charm.rarity.accent.copy(alpha = 0.45f)
                                     )
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Icon(
                                             imageVector = charm.icon,
                                             contentDescription = null,
-                                            tint = theme.accentColor,
-                                            modifier = Modifier.size(11.dp)
+                                            tint = if (charm.rarity == CharmRarity.COMMON) frameAccent else charm.rarity.accent,
+                                            modifier = Modifier.size(10.5.dp)
                                         )
                                         Text(
                                             text = charm.localizedName(language),
                                             fontFamily = ManropeFamily,
-                                            fontSize = 10.sp,
+                                            fontSize = 9.5.sp,
                                             color = theme.textColor.copy(alpha = 0.88f)
                                         )
                                     }
@@ -372,14 +442,21 @@ fun FortuneCardView(
                     }
                 }
 
-                if (card.showDate && !compact) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                if (!compact && (card.showDate || !rankLabel.isNullOrBlank())) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val footerLine = buildList {
+                        if (!rankLabel.isNullOrBlank()) add(rankLabel.uppercase(Locale.getDefault()))
+                        if (card.showDate) add(formattedDate)
+                    }.joinToString("  ·  ")
                     Text(
-                        text = formattedDate,
+                        text = footerLine,
                         fontFamily = ManropeFamily,
-                        fontSize = 9.sp,
-                        letterSpacing = 1.6.sp,
-                        color = theme.mutedTextColor.copy(alpha = 0.78f)
+                        fontSize = 8.5.sp,
+                        letterSpacing = 1.4.sp,
+                        color = theme.mutedTextColor.copy(alpha = 0.82f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

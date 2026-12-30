@@ -4,8 +4,10 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,12 +31,16 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -43,9 +49,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.AppLanguage
+import com.example.domain.OracleCatalog
 import com.example.ui.OracleViewModel
 import com.example.ui.archive.ArchiveScreen
 import com.example.ui.card.FortuneCardStudioScreen
+import com.example.ui.components.FullScreenProphecyOverlay
 import com.example.ui.table.OracleTableScreen
 import com.example.ui.theme.OracleTheme
 
@@ -70,14 +78,6 @@ private val oracleDestinations = listOf(
         selectedIcon = Icons.Rounded.AutoAwesome,
         unselectedIcon = Icons.Outlined.AutoAwesome,
         testTag = "nav_table"
-    ),
-    NavDestinationItem(
-        route = ROUTE_CARD,
-        labelRu = "Открытка",
-        labelEn = "Card",
-        selectedIcon = Icons.Rounded.Style,
-        unselectedIcon = Icons.Outlined.Style,
-        testTag = "nav_card"
     ),
     NavDestinationItem(
         route = ROUTE_ARCHIVE,
@@ -114,8 +114,23 @@ fun OracleAppRoot(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val archive by viewModel.archive.collectAsStateWithLifecycle()
+    val archiveStats by viewModel.archiveStats.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = MaterialTheme.colorScheme
+
+    // Refresh daily roll limit & streak cleanly when app returns to foreground on a new day
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDayIfNeeded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val rankLabel = "${state.progress.rank.localizedTitle(state.language)} · ${state.progress.unlockedCharmIds.size}/${OracleCatalog.allCharms.size}"
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -127,9 +142,10 @@ fun OracleAppRoot(
         }
     }
 
-    Scaffold(
-        containerColor = colors.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = colors.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             NavigationBar(
                 containerColor = colors.surfaceContainerLow,
@@ -151,6 +167,17 @@ fun OracleAppRoot(
                                         ) {
                                             Text(text = if (archive.size > 99) "99+" else "${archive.size}")
                                         }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = iconVector,
+                                        contentDescription = if (state.language == AppLanguage.RU) dest.labelRu else dest.labelEn
+                                    )
+                                }
+                            } else if (dest.route == ROUTE_TABLE && state.isGiftAvailable) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge(containerColor = colors.primary)
                                     }
                                 ) {
                                     Icon(
@@ -195,17 +222,17 @@ fun OracleAppRoot(
                 OracleTableScreen(
                     state = state,
                     onToggleLanguage = viewModel::toggleLanguage,
+                    onOpenRitualModal = viewModel::openRitualModal,
+                    onDismissRitualModal = viewModel::dismissRitualModal,
+                    onCompleteRitual = viewModel::completeRitual,
+                    onClaimDailyGift = viewModel::claimDailyGift,
+                    onDismissGiftDialog = viewModel::dismissGiftDialog,
                     onToggleCharm = viewModel::toggleCharm,
                     onRemoveCharmAt = viewModel::removeCharmAt,
                     onClearSelection = viewModel::clearSelection,
                     onShuffleTable = viewModel::shuffleTable,
-                    onSurpriseMe = viewModel::surpriseMe,
+                    onSurpriseMe = { viewModel.surpriseMe() },
                     onSelectCategory = viewModel::selectCategory,
-                    onCastFortune = {
-                        viewModel.castFortune {
-                            navigateToTab(ROUTE_CARD)
-                        }
-                    },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 )
             }
@@ -213,8 +240,11 @@ fun OracleAppRoot(
             composable(ROUTE_CARD) {
                 FortuneCardStudioScreen(
                     card = state.activeCard,
+                    rankLabel = rankLabel,
+                    newComboBanner = state.newComboBanner,
                     language = state.language,
                     isSharing = state.isSharingCard,
+                    onDismissComboBanner = viewModel::dismissComboBanner,
                     onToggleLanguage = viewModel::toggleLanguage,
                     onSelectTheme = viewModel::setCardTheme,
                     onReweave = viewModel::reweaveActiveCard,
@@ -224,10 +254,6 @@ fun OracleAppRoot(
                     onToggleShowDate = viewModel::toggleShowDate,
                     onShareCard = { viewModel.shareActiveCard(context) },
                     onGoToTable = { navigateToTab(ROUTE_TABLE) },
-                    onQuickGenerate = {
-                        viewModel.surpriseMe()
-                        viewModel.castFortune { }
-                    },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 )
             }
@@ -235,6 +261,8 @@ fun OracleAppRoot(
             composable(ROUTE_ARCHIVE) {
                 ArchiveScreen(
                     cards = archive,
+                    stats = archiveStats,
+                    progress = state.progress,
                     showFavoritesOnly = state.showFavoritesOnly,
                     language = state.language,
                     onToggleFavoritesFilter = viewModel::toggleFavoritesFilter,
@@ -244,11 +272,31 @@ fun OracleAppRoot(
                         }
                     },
                     onToggleFavorite = viewModel::toggleArchiveFavorite,
+                    onSetFeedback = viewModel::setCardFeedback,
                     onDeleteCard = viewModel::deleteArchivedCard,
                     onGoToTable = { navigateToTab(ROUTE_TABLE) },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
                 )
             }
+        }
+        }
+
+        val revealCard = state.activeCard
+        if (state.showFullScreenReveal && revealCard != null) {
+            BackHandler { viewModel.dismissFullScreenReveal() }
+            FullScreenProphecyOverlay(
+                card = revealCard,
+                rankLabel = rankLabel,
+                newComboBanner = state.newComboBanner,
+                language = state.language,
+                isSharing = state.isSharingCard,
+                onShare = { viewModel.shareActiveCard(context) },
+                onOpenStudio = {
+                    viewModel.dismissFullScreenReveal()
+                    navigateToTab(ROUTE_CARD)
+                },
+                onDismiss = viewModel::dismissFullScreenReveal
+            )
         }
     }
 }

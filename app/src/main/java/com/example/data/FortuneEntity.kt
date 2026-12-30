@@ -3,6 +3,7 @@ package com.example.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.domain.CardTheme
+import com.example.domain.CharmRarity
 import com.example.domain.FortuneCardModel
 
 @Entity(tableName = "fortunes")
@@ -18,7 +19,10 @@ data class FortuneEntity(
     val showCharms: Boolean,
     val showDate: Boolean,
     val isFavorite: Boolean,
-    val createdAt: Long
+    val createdAt: Long,
+    val feedback: Int = 0, // 0 = unrated, 1 = came true, -1 = missed
+    val comboId: String? = null,
+    val maxRarity: String = CharmRarity.COMMON.name
 ) {
     fun toModel(): FortuneCardModel = FortuneCardModel(
         id = id,
@@ -32,6 +36,9 @@ data class FortuneEntity(
         showCharms = showCharms,
         showDate = showDate,
         isFavorite = isFavorite,
+        feedback = feedback,
+        comboId = comboId,
+        maxRarity = CharmRarity.fromName(maxRarity),
         createdAt = createdAt
     )
 
@@ -48,7 +55,10 @@ data class FortuneEntity(
             showCharms = model.showCharms,
             showDate = model.showDate,
             isFavorite = model.isFavorite,
-            createdAt = model.createdAt
+            createdAt = model.createdAt,
+            feedback = model.feedback,
+            comboId = model.comboId,
+            maxRarity = model.maxRarity.name
         )
     }
 }

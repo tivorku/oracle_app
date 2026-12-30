@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Refresh
@@ -57,18 +59,23 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.domain.AppLanguage
 import com.example.domain.CardTheme
 import com.example.domain.FortuneCardModel
+import com.example.ui.ComboDiscoveryBanner
 import com.example.ui.components.StarfieldBackdrop
 
 @Composable
 fun FortuneCardStudioScreen(
     card: FortuneCardModel?,
+    rankLabel: String,
+    newComboBanner: ComboDiscoveryBanner?,
     language: AppLanguage,
     isSharing: Boolean,
+    onDismissComboBanner: () -> Unit,
     onToggleLanguage: () -> Unit,
     onSelectTheme: (CardTheme) -> Unit,
     onReweave: () -> Unit,
@@ -78,7 +85,6 @@ fun FortuneCardStudioScreen(
     onToggleShowDate: () -> Unit,
     onShareCard: () -> Unit,
     onGoToTable: () -> Unit,
-    onQuickGenerate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -99,8 +105,7 @@ fun FortuneCardStudioScreen(
         if (card == null) {
             EmptyCardState(
                 language = language,
-                onGoToTable = onGoToTable,
-                onQuickGenerate = onQuickGenerate
+                onGoToTable = onGoToTable
             )
             return@Box
         }
@@ -125,13 +130,9 @@ fun FortuneCardStudioScreen(
                         color = colors.onBackground
                     )
                     Text(
-                        text = if (language == AppLanguage.RU) {
-                            "Готова к отправке друзьям"
-                        } else {
-                            "Ready to share as an image"
-                        },
+                        text = rankLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
+                        color = colors.primary
                     )
                 }
 
@@ -185,12 +186,74 @@ fun FortuneCardStudioScreen(
                 }
             }
 
+            // New Secret Combo Discovered Banner!
+            AnimatedVisibility(visible = newComboBanner != null) {
+                newComboBanner?.let { banner ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.primaryContainer,
+                        border = BorderStroke(1.5.dp, colors.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .testTag("new_combo_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (language == AppLanguage.RU) {
+                                        "Новое комбо: ${banner.combo.titleRu}!"
+                                    } else {
+                                        "New combo: ${banner.combo.titleEn}!"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary
+                                )
+                                banner.rewardCharm?.let { reward ->
+                                    Text(
+                                        text = if (language == AppLanguage.RU) {
+                                            "Открыт знак: ${reward.nameRu} (${reward.rarity.titleRu})"
+                                        } else {
+                                            "Unlocked: ${reward.nameEn} (${reward.rarity.titleEn})"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            IconButton(onClick = onDismissComboBanner) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = if (language == AppLanguage.RU) "Закрыть" else "Dismiss",
+                                    tint = colors.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
             // Hero Shareable Fortune Card
             FortuneCardView(
                 card = card,
                 language = language,
+                rankLabel = rankLabel,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 360.dp)
@@ -287,7 +350,6 @@ fun FortuneCardStudioScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Secondary Action Row: Re-weave + Copy Text
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -322,7 +384,10 @@ fun FortuneCardStudioScreen(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val text = buildString {
-                            append("${card.localizedProphecy(language)}")
+                            append(card.localizedProphecy(language))
+                            card.combo?.let {
+                                append("\n✦ ${it.localizedTitle(language)}")
+                            }
                             if (card.dedication.isNotBlank()) {
                                 append("\n— ${card.dedication}")
                             }
@@ -358,7 +423,6 @@ fun FortuneCardStudioScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Customization Panel
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = colors.surface.copy(alpha = 0.90f),
@@ -470,8 +534,7 @@ fun FortuneCardStudioScreen(
 @Composable
 private fun EmptyCardState(
     language: AppLanguage,
-    onGoToTable: () -> Unit,
-    onQuickGenerate: () -> Unit
+    onGoToTable: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -525,21 +588,6 @@ private fun EmptyCardState(
             Text(
                 text = if (language == AppLanguage.RU) "Перейти к столу" else "Go to Oracle Table",
                 style = MaterialTheme.typography.labelLarge
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onQuickGenerate,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, colors.outline),
-            modifier = Modifier
-                .height(48.dp)
-                .testTag("empty_card_quick_roll")
-        ) {
-            Text(
-                text = if (language == AppLanguage.RU) "Случайная открытка" else "Roll instant card",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.primary
             )
         }
     }

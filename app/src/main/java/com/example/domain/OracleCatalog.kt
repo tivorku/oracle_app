@@ -523,18 +523,36 @@ object OracleCatalog {
     fun charmsByIds(ids: List<String>): List<OracleCharm> = ids.mapNotNull { charmMap[it] }
 
     /**
-     * Picks a fresh table spread ensuring balanced categories across the table.
+     * Picks a fresh table spread showing unlocked charms plus a few locked mystery silhouettes
+     * so players can immediately weave a reading while discovering locked rarities.
      */
-    fun dealTable(count: Int = 12, seedOffset: Int = 0): List<OracleCharm> {
-        val shuffled = allCharms.shuffled(kotlin.random.Random(System.nanoTime() + seedOffset))
-        // Take at least 2 from each category when possible for rich variety
+    fun dealTable(
+        count: Int = 12,
+        seedOffset: Int = 0,
+        unlockedIds: Set<String> = OracleRarityMap.starterCommonIds
+    ): List<OracleCharm> {
+        val rng = kotlin.random.Random(System.nanoTime() + seedOffset)
+        val unlockedPool = allCharms.filter { it.id in unlockedIds }.shuffled(rng)
+        val lockedPool = allCharms.filter { it.id !in unlockedIds }.shuffled(rng)
+
+        val lockedTarget = if (lockedPool.isEmpty()) 0 else minOf(3, lockedPool.size)
+        val unlockedTarget = (count - lockedTarget).coerceAtMost(unlockedPool.size)
+
         val picked = mutableListOf<OracleCharm>()
+        // Balance unlocked categories first
         CharmCategory.entries.forEach { cat ->
-            picked += shuffled.filter { it.category == cat }.take(2)
+            unlockedPool.firstOrNull { it.category == cat }?.let { picked += it }
         }
-        val remaining = shuffled.filter { it !in picked }
-        picked += remaining.take((count - picked.size).coerceAtLeast(0))
-        return picked.take(count).shuffled()
+        val extraUnlocked = unlockedPool.filter { it !in picked }.take((unlockedTarget - picked.size).coerceAtLeast(0))
+        picked += extraUnlocked
+
+        // Add a few locked mystery charms to tease collection growth
+        val lockedPicks = lockedPool.take((count - picked.size).coerceAtLeast(0).coerceAtMost(lockedTarget))
+        val remaining = unlockedPool.filter { it !in picked } + lockedPool.filter { it !in lockedPicks }
+        val result = (picked + lockedPicks + remaining).distinctBy { it.id }.take(count)
+
+        return result.sortedWith(compareByDescending<OracleCharm> { it.id in unlockedIds }
+            .thenBy { it.rarity.sortOrder })
     }
 
     /**
@@ -617,13 +635,18 @@ object OracleCatalog {
             "${titleCharm.omenEn} · ${secondaryCharm.nameEn}"
         }
 
+        val matchedCombo = OracleCombos.findMatchingCombo(selectedCharms)
+        val maxRarity = selectedCharms.maxByOrNull { it.rarity.sortOrder }?.rarity ?: CharmRarity.COMMON
+
         return FortuneCardModel(
             omenTitleRu = omenTitleRu,
             omenTitleEn = omenTitleEn,
             prophecyRu = cleanRu,
             prophecyEn = cleanEn,
             charmIds = selectedCharms.map { it.id },
-            cardTheme = cardTheme
+            cardTheme = cardTheme,
+            comboId = matchedCombo?.id,
+            maxRarity = maxRarity
         )
     }
 

@@ -40,9 +40,10 @@ object FortuneCardRenderer {
     fun exportToShareUri(
         context: Context,
         card: FortuneCardModel,
-        language: AppLanguage
+        language: AppLanguage,
+        rankLabel: String? = null
     ): Result<Uri> = runCatching {
-        val bitmap = renderCardBitmap(context, card, language)
+        val bitmap = renderCardBitmap(context, card, language, rankLabel)
         val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
         val file = File(dir, "oracle_card_${System.currentTimeMillis()}.png")
         FileOutputStream(file).use { out ->
@@ -59,7 +60,8 @@ object FortuneCardRenderer {
     private fun renderCardBitmap(
         context: Context,
         card: FortuneCardModel,
-        language: AppLanguage
+        language: AppLanguage,
+        rankLabel: String?
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, CARD_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -138,57 +140,70 @@ object FortuneCardRenderer {
             canvas.drawCircle(CARD_WIDTH / 2f, CARD_HEIGHT / 2f, 430f, arcPaint)
         }
 
-        // 2. Refined double hairline frame
+        // 2. Refined double hairline frame (highlighted on EPIC/LEGENDARY)
+        val hasRareGlow = card.maxRarity.sortOrder >= 2
+        val frameColorArgb = if (hasRareGlow) card.maxRarity.accent.toArgb() else accentArgb
         val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentArgb
+            color = frameColorArgb
             style = Paint.Style.STROKE
-            strokeWidth = 2.6f
-            alpha = (theme.frameAlpha * 255).toInt()
+            strokeWidth = if (hasRareGlow) 5f else 2.6f
+            alpha = if (hasRareGlow) 225 else (theme.frameAlpha * 255).toInt()
         }
         val outerFrame = RectF(64f, 64f, CARD_WIDTH - 64f, CARD_HEIGHT - 64f)
         canvas.drawRoundRect(outerFrame, 32f, 32f, framePaint)
 
         val innerFramePaint = Paint(framePaint).apply {
-            strokeWidth = 1.2f
-            alpha = (theme.frameAlpha * 165).toInt()
+            strokeWidth = 1.4f
+            alpha = (theme.frameAlpha * 175).toInt()
         }
         val innerFrame = RectF(82f, 82f, CARD_WIDTH - 82f, CARD_HEIGHT - 82f)
         canvas.drawRoundRect(innerFrame, 24f, 24f, innerFramePaint)
 
-        // Load bundled fonts safely
-        val serifBase = ResourcesCompat.getFont(context, R.font.playfair_display) ?: Typeface.SERIF
-        val sansBase = ResourcesCompat.getFont(context, R.font.manrope) ?: Typeface.SANS_SERIF
+        // Load full-Cyrillic bundled fonts safely
+        val serifBase = ResourcesCompat.getFont(context, R.font.lora_regular) ?: Typeface.SERIF
+        val sansBase = ResourcesCompat.getFont(context, R.font.inter) ?: Typeface.SANS_SERIF
         val serifSemiBold = Typeface.create(serifBase, Typeface.NORMAL)
         val sansMedium = Typeface.create(sansBase, Typeface.NORMAL)
 
         // 3. Top Oracle Seal & Star Emblem
-        drawStarEmblem(canvas, CARD_WIDTH / 2f, 195f, 30f, accentArgb)
+        drawStarEmblem(canvas, CARD_WIDTH / 2f, 185f, 30f, frameColorArgb)
 
         val brandLabel = if (language == AppLanguage.RU) "ОРАКУЛ  ·  ПРЕДСКАЗАНИЕ" else "ORACLE  ·  PROPHECY"
         val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentArgb
+            color = frameColorArgb
             textSize = 24f
             letterSpacing = 0.24f
             typeface = sansMedium
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(brandLabel, CARD_WIDTH / 2f, 266f, brandPaint)
+        canvas.drawText(brandLabel, CARD_WIDTH / 2f, 256f, brandPaint)
 
-        // 4. Omen Title
+        // 4. Omen Title (+ combo if active)
         val omenTitle = card.localizedTitle(language).uppercase(Locale.getDefault())
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mutedArgb
-            textSize = 28f
+            textSize = 27f
             letterSpacing = 0.14f
             typeface = sansMedium
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(omenTitle, CARD_WIDTH / 2f, 340f, titlePaint)
+        canvas.drawText(omenTitle, CARD_WIDTH / 2f, 322f, titlePaint)
 
-        drawDiamondDivider(canvas, CARD_WIDTH / 2f, 390f, 180f, accentArgb)
+        card.combo?.let { combo ->
+            val comboPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = frameColorArgb
+                textSize = 24f
+                letterSpacing = 0.08f
+                typeface = sansMedium
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("✦ ${combo.localizedTitle(language)}", CARD_WIDTH / 2f, 366f, comboPaint)
+        }
+
+        drawDiamondDivider(canvas, CARD_WIDTH / 2f, 404f, 180f, frameColorArgb)
 
         // 5. Center Prophecy Text (StaticLayout for flawless multiline centering)
-        val prophecyText = "${card.localizedProphecy(language)}"
+        val prophecyText = card.localizedProphecy(language)
         val bodyFontSize = when {
             prophecyText.length > 220 -> 42f
             prophecyText.length > 150 -> 48f
@@ -225,7 +240,7 @@ object FortuneCardRenderer {
             val dedPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = accentArgb
                 textSize = 32f
-                typeface = serifSemiBold
+                typeface = sansMedium
                 textAlign = Paint.Align.CENTER
             }
             canvas.drawText(dedicationLabel, CARD_WIDTH / 2f, footerCursor, dedPaint)
@@ -255,19 +270,23 @@ object FortuneCardRenderer {
             canvas.restore()
         }
 
-        // 8. Date stamp
-        if (card.showDate) {
+        // 8. Rank & Date stamp
+        if (card.showDate || !rankLabel.isNullOrBlank()) {
             val locale = if (language == AppLanguage.RU) Locale("ru") else Locale.ENGLISH
-            val formattedDate = SimpleDateFormat("d MMMM yyyy", locale).format(Date(card.createdAt))
+            val formattedDate = SimpleDateFormat("d MMMM yyyy", locale).format(Date(card.createdAt)).uppercase(locale)
+            val footerLine = buildList {
+                if (!rankLabel.isNullOrBlank()) add(rankLabel.uppercase(locale))
+                if (card.showDate) add(formattedDate)
+            }.joinToString("  ·  ")
             val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = mutedArgb
-                alpha = 180
-                textSize = 22f
-                letterSpacing = 0.16f
+                alpha = 195
+                textSize = 20f
+                letterSpacing = 0.14f
                 typeface = sansMedium
                 textAlign = Paint.Align.CENTER
             }
-            canvas.drawText(formattedDate.uppercase(locale), CARD_WIDTH / 2f, CARD_HEIGHT - 122f, datePaint)
+            canvas.drawText(footerLine, CARD_WIDTH / 2f, CARD_HEIGHT - 122f, datePaint)
         }
 
         return bitmap

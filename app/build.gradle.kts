@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.oraclecards.vqmkzr"
+    applicationId = "com.tivorku.oraclecards"
     minSdk = 24
     targetSdk = 37
     versionCode = 1
