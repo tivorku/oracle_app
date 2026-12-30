@@ -1,7 +1,12 @@
 package com.example.ui.table
 
-import androidx.activity.compose.BackHandler
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -71,7 +76,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -110,7 +114,6 @@ import com.example.domain.CharmRarity
 import com.example.domain.OracleCatalog
 import com.example.domain.OracleCharm
 import com.example.domain.OracleCombo
-import com.example.ui.DAILY_ROLL_LIMIT
 import com.example.ui.MAX_SELECTED_CHARMS
 import com.example.ui.OracleUiState
 import com.example.ui.components.DailyGiftDialog
@@ -121,7 +124,9 @@ import com.example.ui.components.StarfieldBackdrop
 import com.example.ui.theme.BurnishedGold
 import com.example.ui.theme.ChampagneGlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @Composable
@@ -131,6 +136,7 @@ fun OracleTableScreen(
     onOpenRitualModal: () -> Unit,
     onDismissRitualModal: () -> Unit,
     onCompleteRitual: () -> Unit,
+    onHoldGlowChange: (Float) -> Unit = {},
     onClaimDailyGift: () -> Unit,
     onDismissGiftDialog: () -> Unit,
     onToggleCharm: (OracleCharm) -> Unit,
@@ -397,17 +403,9 @@ fun OracleTableScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val hasRolls = state.remainingRolls > 0
                     FilledTonalButton(
                         onClick = {
-                            if (!hasRolls) {
-                                val msg = if (lang == AppLanguage.RU) {
-                                    "Бесплатные броски на сегодня закончились (сброс завтра). Выбирайте знаки вручную!"
-                                } else {
-                                    "No free rolls left today (resets tomorrow). Tap charms manually!"
-                                }
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            } else if (!state.isRolling) {
+                            if (!state.isRolling) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onSurpriseMe()
                             }
@@ -415,8 +413,8 @@ fun OracleTableScreen(
                         enabled = !state.isRolling,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (hasRolls) colors.surfaceContainerHigh else colors.surfaceContainer,
-                            contentColor = if (hasRolls) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.55f)
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.primary
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                         modifier = Modifier
@@ -430,11 +428,7 @@ fun OracleTableScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (lang == AppLanguage.RU) {
-                                "Бросок · ${state.remainingRolls}"
-                            } else {
-                                "Roll · ${state.remainingRolls}"
-                            },
+                            text = if (lang == AppLanguage.RU) "Бросок" else "Roll",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -499,12 +493,15 @@ fun OracleTableScreen(
         }
 
         // Single ProphecyAssemblyCard that glides smoothly in place from top slot to exact screen center
-        val restingOffsetY = (slotTopInWindow - rootTopInWindow).coerceAtLeast(minRestingTopPx)
         val centeredOffsetY = ((rootHeightPx - cardHeightPx) / 2f).coerceAtLeast(0f)
-        val cardOffsetY = if (slotTopInWindow > 0f && rootHeightPx > 0f) {
-            restingOffsetY + (centeredOffsetY - restingOffsetY) * ritualT
-        } else {
-            0f
+        val cardOffsetY = when {
+            isRitualExpanded && (ritualT >= 0.999f || slotTopInWindow <= 0f) && rootHeightPx > 0f ->
+                centeredOffsetY
+            slotTopInWindow > 0f && rootHeightPx > 0f -> {
+                val restingOffsetY = (slotTopInWindow - rootTopInWindow).coerceAtLeast(minRestingTopPx)
+                restingOffsetY + (centeredOffsetY - restingOffsetY) * ritualT
+            }
+            else -> 0f
         }
         val cardHorizontalPadding = lerpDp(16.dp, 22.dp, ritualT)
 
@@ -525,11 +522,12 @@ fun OracleTableScreen(
                 onClearSelection()
             },
             onRevealComplete = onCompleteRitual,
+            onHoldGlowChange = onHoldGlowChange,
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(0, cardOffsetY.roundToInt()) }
                 .padding(horizontal = cardHorizontalPadding)
-                .alpha(if (slotTopInWindow > 0f || isRitualExpanded) 1f else 0f)
+                .alpha(if ((slotTopInWindow > 0f || isRitualExpanded) && rootHeightPx > 0f) 1f else 0f)
                 .onSizeChanged { size ->
                     if (size.height > 0) {
                         cardHeightPx = size.height.toFloat()
@@ -609,15 +607,6 @@ private fun OracleHeaderRow(
                         }
                     }
                 }
-                Text(
-                    text = if (language == AppLanguage.RU) {
-                        "Броски: до $DAILY_ROLL_LIMIT в день"
-                    } else {
-                        "Auto-rolls: $DAILY_ROLL_LIMIT/day"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant
-                )
             }
         }
 
@@ -808,19 +797,54 @@ private fun ProphecyAssemblyCard(
     onRemoveCharmAt: (Int) -> Unit,
     onClear: () -> Unit,
     onRevealComplete: () -> Unit,
+    onHoldGlowChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val holdProgress = remember { Animatable(0f) }
     var isHolding by remember { mutableStateOf(false) }
-    var lastHapticStep by remember { mutableIntStateOf(0) }
+
+    // Report smooth white brightening starting strictly at 1.5s, reaching ~0.9375 at 3.0s (and 1.0 at 3.1s)
+    val glowAlpha = ((holdProgress.value * HOLD_RITUAL_DURATION_MS - 1500f) / 1600f).coerceIn(0f, 1f)
+    LaunchedEffect(glowAlpha, isRitualExpanded) {
+        onHoldGlowChange(if (isRitualExpanded) glowAlpha else 0f)
+    }
+
+    val vibrator = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }
+
+    fun triggerPulse(durationMs: Long, amplitude: Int) {
+        val vib = vibrator
+        if (vib != null && vib.hasVibrator()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val safeAmp = if (vib.hasAmplitudeControl()) {
+                    amplitude.coerceIn(1, 255)
+                } else {
+                    VibrationEffect.DEFAULT_AMPLITUDE
+                }
+                vib.vibrate(VibrationEffect.createOneShot(durationMs, safeAmp))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(durationMs)
+            }
+        } else {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     LaunchedEffect(isRitualExpanded) {
         if (!isRitualExpanded) {
             isHolding = false
-            lastHapticStep = 0
+            vibrator?.cancel()
             holdProgress.snapTo(0f)
         }
     }
@@ -1001,8 +1025,6 @@ private fun ProphecyAssemblyCard(
                                 detectTapGestures(
                                     onPress = {
                                         isHolding = true
-                                        lastHapticStep = 0
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val fillJob = scope.launch {
                                             val remaining = (1f - holdProgress.value).coerceIn(0f, 1f)
                                             val duration = (remaining * HOLD_RITUAL_DURATION_MS)
@@ -1014,17 +1036,23 @@ private fun ProphecyAssemblyCard(
                                                     durationMillis = duration,
                                                     easing = LinearEasing
                                                 )
-                                            ) {
-                                                val step = (value * 8f).toInt()
-                                                if (step > lastHapticStep && step in 1..7) {
-                                                    lastHapticStep = step
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                            }
+                                            )
                                             if (holdProgress.value >= 0.999f) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                triggerPulse(110L, 255)
                                                 isHolding = false
                                                 onRevealComplete()
+                                            }
+                                        }
+                                        // Accelerating haptic crescendo synced to hold progress (420ms -> 52ms interval)
+                                        val hapticJob = scope.launch {
+                                            while (isActive && holdProgress.value < 0.995f) {
+                                                val p = holdProgress.value.coerceIn(0f, 1f)
+                                                val ease = (1f - p).pow(1.45f)
+                                                val pulseDurationMs = (16f + 18f * p).roundToInt().toLong()
+                                                val amplitude = (55f + 200f * p).roundToInt().coerceIn(1, 255)
+                                                val intervalMs = (52f + 368f * ease).roundToInt().toLong()
+                                                triggerPulse(pulseDurationMs, amplitude)
+                                                delay(intervalMs)
                                             }
                                         }
                                         try {
@@ -1032,7 +1060,9 @@ private fun ProphecyAssemblyCard(
                                         } finally {
                                             isHolding = false
                                             fillJob.cancel()
+                                            hapticJob.cancel()
                                             if (holdProgress.value < 0.999f) {
+                                                vibrator?.cancel()
                                                 scope.launch {
                                                     holdProgress.animateTo(
                                                         targetValue = 0f,

@@ -39,7 +39,6 @@ import kotlin.random.Random
 
 const val MAX_SELECTED_CHARMS = 5
 const val MIN_SELECTED_CHARMS = 2
-const val DAILY_ROLL_LIMIT = 3
 
 data class ComboDiscoveryBanner(
     val combo: OracleCombo,
@@ -79,9 +78,6 @@ data class OracleUiState(
                         .thenBy { it.rarity.sortOrder }
                 )
         }
-
-    val remainingRolls: Int
-        get() = progress.remainingRolls(todayDate, DAILY_ROLL_LIMIT)
 
     val isGiftAvailable: Boolean
         get() = progress.isGiftAvailable(todayDate)
@@ -306,35 +302,16 @@ class OracleViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Automatic daily roll limited to 3 times per day, selecting ONLY unlocked charms,
-     * with a 1.5-second decelerating roulette slot animation.
+     * Unlimited automatic roll selecting ONLY unlocked charms,
+     * with a decelerating roulette slot animation.
      */
-    fun surpriseMe(ignoreDailyLimit: Boolean = false) {
+    fun surpriseMe() {
         refreshDayIfNeeded()
         val snapshot = _uiState.value
         if (snapshot.isRolling) return
 
-        val today = snapshot.todayDate
-        if (!ignoreDailyLimit && snapshot.progress.remainingRolls(today, DAILY_ROLL_LIMIT) <= 0) {
-            return
-        }
-
         val unlockedPool = OracleCatalog.allCharms.filter { it.id in snapshot.progress.unlockedCharmIds }
         if (unlockedPool.isEmpty()) return
-
-        if (!ignoreDailyLimit) {
-            val usedToday = if (snapshot.progress.lastRollDate == today) {
-                snapshot.progress.rollsUsedToday + 1
-            } else {
-                1
-            }
-            val updatedProgress = snapshot.progress.copy(
-                rollsUsedToday = usedToday,
-                lastRollDate = today
-            )
-            _uiState.update { it.copy(progress = updatedProgress) }
-            viewModelScope.launch { repository.saveProgress(updatedProgress) }
-        }
 
         val finalPicks = unlockedPool.shuffled().take(minOf(5, unlockedPool.size))
         // Smooth progressive deceleration where slots lock in one by one near the end

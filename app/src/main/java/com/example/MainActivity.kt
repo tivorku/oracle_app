@@ -7,6 +7,13 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -50,6 +61,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.AppLanguage
 import com.example.domain.OracleCatalog
+import com.example.ui.MAX_SELECTED_CHARMS
 import com.example.ui.OracleViewModel
 import com.example.ui.archive.ArchiveScreen
 import com.example.ui.card.FortuneCardStudioScreen
@@ -142,15 +154,27 @@ fun OracleAppRoot(
         }
     }
 
+    var holdGlowAlpha by remember { mutableFloatStateOf(0f) }
+
+    val isRitualActive = currentRoute == ROUTE_TABLE &&
+        state.isRitualModalOpen &&
+        state.selectedCharms.size == MAX_SELECTED_CHARMS &&
+        !state.showFullScreenReveal
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = colors.background,
             contentWindowInsets = WindowInsets.safeDrawing,
-        bottomBar = {
-            NavigationBar(
-                containerColor = colors.surfaceContainerLow,
-                tonalElevation = 6.dp
-            ) {
+            bottomBar = {
+                AnimatedVisibility(
+                    visible = !isRitualActive,
+                    enter = slideInVertically(tween(340)) { it } + fadeIn(tween(260)),
+                    exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(220))
+                ) {
+                    NavigationBar(
+                        containerColor = colors.surfaceContainerLow,
+                        tonalElevation = 6.dp
+                    ) {
                 oracleDestinations.forEach { dest ->
                     val selected = currentRoute == dest.route
                     NavigationBarItem(
@@ -208,15 +232,16 @@ fun OracleAppRoot(
                         modifier = Modifier.testTag(dest.testTag)
                     )
                 }
+                    }
+                }
             }
-        }
     ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = ROUTE_TABLE,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
+                .padding(bottom = if (isRitualActive) 0.dp else innerPadding.calculateBottomPadding())
         ) {
             composable(ROUTE_TABLE) {
                 OracleTableScreen(
@@ -225,6 +250,7 @@ fun OracleAppRoot(
                     onOpenRitualModal = viewModel::openRitualModal,
                     onDismissRitualModal = viewModel::dismissRitualModal,
                     onCompleteRitual = viewModel::completeRitual,
+                    onHoldGlowChange = { alpha -> holdGlowAlpha = alpha },
                     onClaimDailyGift = viewModel::claimDailyGift,
                     onDismissGiftDialog = viewModel::dismissGiftDialog,
                     onToggleCharm = viewModel::toggleCharm,
@@ -281,6 +307,15 @@ fun OracleAppRoot(
         }
         }
 
+        // Edge-to-edge white brightening from 1.5s to 3.0s (~0.94 alpha), continuing smoothly to 1.0 at 3.1s
+        if (holdGlowAlpha > 0.002f && !state.showFullScreenReveal) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ComposeColor.White.copy(alpha = holdGlowAlpha))
+            )
+        }
+
         val revealCard = state.activeCard
         if (state.showFullScreenReveal && revealCard != null) {
             BackHandler { viewModel.dismissFullScreenReveal() }
@@ -290,6 +325,7 @@ fun OracleAppRoot(
                 newComboBanner = state.newComboBanner,
                 language = state.language,
                 isSharing = state.isSharingCard,
+                initialFlashAlpha = holdGlowAlpha.coerceAtLeast(0.9375f),
                 onShare = { viewModel.shareActiveCard(context) },
                 onOpenStudio = {
                     viewModel.dismissFullScreenReveal()

@@ -85,11 +85,12 @@ import com.example.ui.theme.VelvetDarkInk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-const val HOLD_RITUAL_DURATION_MS = 3500
+const val HOLD_RITUAL_DURATION_MS = 3000
 
 /**
- * Full-screen prophecy reveal overlay triggered right after the 3.5s golden scale completes.
- * Plays a longer, silky golden-white flash bloom that dissolves smoothly into the prophecy card.
+ * Full-screen prophecy reveal overlay triggered right after the 3.0s hold completes.
+ * Continues the progressive white brightening seamlessly from ~0.94 to solid pure white
+ * at 3.1s, then dissolves smoothly into the prophecy card.
  */
 @Composable
 fun FullScreenProphecyOverlay(
@@ -98,42 +99,43 @@ fun FullScreenProphecyOverlay(
     newComboBanner: ComboDiscoveryBanner?,
     language: AppLanguage,
     isSharing: Boolean,
+    initialFlashAlpha: Float = 0.9375f,
     onShare: () -> Unit,
     onOpenStudio: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val flashAlpha = remember { Animatable(0f) }
+    val flashAlpha = remember { Animatable(initialFlashAlpha.coerceIn(0f, 1f)) }
     val cardScale = remember { Animatable(0.90f) }
     val cardAlpha = remember { Animatable(0f) }
     val smoothOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
     LaunchedEffect(card.createdAt) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        // 1. Extended luminous golden flash rising gently to full brightness
+        // 1. Finish brightening smoothly from 3.0s to pure white (1.0f) at exact 3.1s
         flashAlpha.animateTo(
             targetValue = 1.0f,
-            animationSpec = tween(durationMillis = 480, easing = smoothOut)
+            animationSpec = tween(durationMillis = 100, easing = LinearEasing)
         )
-        // 2. Soft radiant bloom hold
-        delay(280L)
-        // 3. Smoothly unveil the prophecy card as the flash dissolves
+        // 2. Soft pure-white bloom hold
+        delay(260L)
+        // 3. Smoothly unveil the prophecy card as the pure white dissolves
         launch {
             cardAlpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1050, easing = smoothOut)
+                animationSpec = tween(durationMillis = 1100, easing = smoothOut)
             )
         }
         launch {
             cardScale.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1200, easing = smoothOut)
+                animationSpec = tween(durationMillis = 1250, easing = smoothOut)
             )
         }
         flashAlpha.animateTo(
             targetValue = 0f,
-            animationSpec = tween(durationMillis = 1500, easing = smoothOut)
+            animationSpec = tween(durationMillis = 1550, easing = smoothOut)
         )
     }
 
@@ -322,20 +324,12 @@ fun FullScreenProphecyOverlay(
             }
         }
 
-        // Smooth warm golden-white flash layer
-        if (flashAlpha.value > 0.005f) {
+        // Pure white luminous flash layer dissolving smoothly into prophecy card
+        if (flashAlpha.value > 0.002f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = flashAlpha.value),
-                                ChampagneGlow.copy(alpha = flashAlpha.value * 0.96f),
-                                BurnishedGold.copy(alpha = flashAlpha.value * 0.85f)
-                            )
-                        )
-                    )
+                    .background(Color.White.copy(alpha = flashAlpha.value))
             )
         }
     }
